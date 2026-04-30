@@ -85,7 +85,7 @@ export async function GET(request: Request) {
       },
     })
 
-    const result = sessions.map((s) => ({
+    const result = sessions.map((s: (typeof sessions)[number]) => ({
       id: s.id,
       code: s.code,
       status: s.status,
