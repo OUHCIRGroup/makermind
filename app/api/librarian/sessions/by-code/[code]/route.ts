@@ -53,7 +53,7 @@ export async function GET(
         participantCode: p.participantCode,
         role: p.role,
         createdAt: p.createdAt,
-        messageCount: p.messages.filter((m) => m.role === 'user').length,
+        messageCount: p.messages.filter((m: (typeof p.messages)[number]) => m.role === 'user').length,
         lastMessageAt: p.messages.at(-1)?.timestamp ?? null,
         starCount: computeStarCount(p.messages),
         needsHelp: p.needsHelp,
