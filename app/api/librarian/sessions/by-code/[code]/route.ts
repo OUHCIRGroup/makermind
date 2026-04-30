@@ -48,7 +48,7 @@ export async function GET(
       createdAt: session.createdAt,
       closedAt: session.closedAt,
       activity: session.activity ?? null,
-      participants: session.participants.map((p) => ({
+      participants: session.participants.map((p: (typeof session.participants)[number]) => ({
         id: p.id,
         participantCode: p.participantCode,
         role: p.role,
