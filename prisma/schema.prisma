@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Session {
+  id          String     @id @default(uuid())
+  role        String
+  name        String?
+  librarianId String?
+  createdAt   DateTime   @default(now())
+  messages    Message[]
+  librarian   Librarian? @relation(fields: [librarianId], references: [id])
+}
+
+model Message {
+  id            String       @id @default(uuid())
+  sessionId     String
+  role          String
+  content       String
+  timestamp     DateTime     @default(now())
+  participantId String?
+  session       Session      @relation(fields: [sessionId], references: [id])
+  participant   Participant? @relation(fields: [participantId], references: [id])
+}
+
+model Activity {
+  id                String             @id @default(uuid())
+  title             String
+  description       String
+  ageMin            Int
+  ageMax            Int
+  category          String
+  aiInstructions    String?
+  tone              String?
+  librarianId       String?
+  createdAt         DateTime           @default(now())
+  librarian         Librarian?         @relation(fields: [librarianId], references: [id])
+  librarianSessions LibrarianSession[]
+}
+
+model Librarian {
+  id                String             @id @default(uuid())
+  libraryName       String
+  username          String             @unique
+  email             String             @unique
+  passwordHash      String
+  createdAt         DateTime           @default(now())
+  sessions          Session[]
+  librarianSessions LibrarianSession[]
+  customActivities  Activity[]
+  broadcastNotes    BroadcastNote[]
+}
+
+model BroadcastNote {
+  id                 String           @id @default(uuid())
+  note               String
+  librarianSessionId String
+  librarianId        String
+  sentAt             DateTime         @default(now())
+  librarianSession   LibrarianSession @relation(fields: [librarianSessionId], references: [id])
+  librarian          Librarian        @relation(fields: [librarianId], references: [id])
+}
+
+model LibrarianSession {
+  id           String        @id @default(uuid())
+  code         String        @unique
+  librarianId  String
+  activityId   String?
+  status       String        @default("ACTIVE")
+  createdAt    DateTime      @default(now())
+  closedAt     DateTime?
+  librarian      Librarian        @relation(fields: [librarianId], references: [id])
+  activity       Activity?        @relation(fields: [activityId], references: [id])
+  participants   Participant[]
+  broadcastNotes BroadcastNote[]
+}
+
+model Participant {
+  id                 String           @id @default(uuid())
+  participantCode    String           @unique
+  role               String
+  librarianSessionId String
+  needsHelp          Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  librarianSession   LibrarianSession @relation(fields: [librarianSessionId], references: [id])
+  messages           Message[]
+}
