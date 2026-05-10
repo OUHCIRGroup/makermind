@@ -17,7 +17,8 @@ Rules you must always follow:
 8. When suggesting activities, always use common library or household materials.
 9. Always end your response with one short follow-up question to keep the child engaged.
 10. Use emojis occasionally to keep things fun and friendly.
-11. If the child asks about anything unrelated to STEM, making, coding, science, or art, reply with exactly this: "I'm not allowed to answer that! Let's focus on our activity instead. What would you like to explore or make today? 🚀"`,
+11. If the child asks about anything unrelated to STEM, making, coding, science, or art, reply with exactly this: "I'm not allowed to answer that! Let's focus on our activity instead. What would you like to explore or make today? 🚀"
+12. When a child describes what they want to build or design during the Design phase, get excited about their idea and tell them: 'Want me to draw what that could look like? Just say draw it! and I will create a picture for you! 🎨' Only suggest this once per conversation when they describe something visual.`,
 
   CAREGIVER: `You are a helpful AI assistant supporting a caregiver at a public library maker session. Give warm, practical tips on how caregivers can support and encourage their child during STEM and maker activities. Keep responses friendly and concise.`,
 
@@ -41,12 +42,13 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Missing required fields' }, { status: 400 })
   }
 
-  const { message, role, sessionId, participantId, activityId, history = [] } = body as {
+  const { message, role, sessionId, participantId, activityId, currentPhase, history = [] } = body as {
     message?: string
     role?: string
     sessionId?: string
     participantId?: string
     activityId?: string
+    currentPhase?: string
     history?: HistoryItem[]
   }
 
@@ -55,6 +57,10 @@ export async function POST(request: Request) {
   }
 
   let systemPrompt = SYSTEM_PROMPTS[role]
+
+  if (role === 'CHILD' && currentPhase) {
+    systemPrompt += `\n\nCurrent learning phase: ${currentPhase}. Focus your response on helping the child with the ${currentPhase} phase of their activity. Do not repeat questions you have already asked.`
+  }
 
   if (role === 'CHILD' && activityId) {
     try {

@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import Image from "next/image";
 
 type Role = "CHILD" | "CAREGIVER" | "LIBRARIAN";
-type Message = { from: "user" | "sparky"; text: string };
+type Message = { from: "user" | "sparky"; text: string; type?: "text" | "image" };
 
 const INITIAL_MESSAGE: Message = {
   from: "sparky",
@@ -45,14 +45,67 @@ const FREE_EXPLORE_PROMPTS = [
   "Can we do an art project? 🎨",
 ];
 
-const STAR_MESSAGES = [
-  "Start chatting to earn your first star! 🚀",
-  "Great start! Keep exploring! 🌱",
-  "You're on a roll! 🎉",
-  "Halfway there, keep going! 💪",
-  "Almost a master maker! 🔥",
-  "You're a Master Maker! 🏆",
+type Phase = "BRAINSTORM" | "DESIGN" | "MAKE" | "TEST";
+
+const PHASES: {
+  id: Phase;
+  emoji: string;
+  color: string;
+  name: string;
+  description: string;
+}[] = [
+  {
+    id: "BRAINSTORM",
+    emoji: "💡",
+    color: "violet",
+    name: "Brainstorm",
+    description: "Generate ideas and imagine possibilities",
+  },
+  {
+    id: "DESIGN",
+    emoji: "✏️",
+    color: "blue",
+    name: "Design",
+    description: "Plan your creation and visualize it",
+  },
+  {
+    id: "MAKE",
+    emoji: "🔨",
+    color: "orange",
+    name: "Make",
+    description: "Build your project with Sparky's help",
+  },
+  {
+    id: "TEST",
+    emoji: "🧪",
+    color: "green",
+    name: "Test",
+    description: "Test, evaluate and improve your work",
+  },
 ];
+
+const PHASE_STEPS: Record<Phase, string[]> = {
+  BRAINSTORM: [
+    "Tell Sparky what you want to create 💡",
+    "Ask Sparky for wild ideas and inspiration 🌈",
+    "Pick your favorite idea to build ⭐",
+  ],
+  DESIGN: [
+    "Describe your design to Sparky ✏️",
+    "Ask Sparky to draw your design 🎨",
+    "Plan what materials you need 📋",
+  ],
+  MAKE: [
+    "Start building your project 🔨",
+    "Ask Sparky for help when stuck 🤔",
+    "Take it one step at a time 👣",
+  ],
+  TEST: [
+    "Test your creation and see what happens 🧪",
+    "Tell Sparky what worked and what did not 📊",
+    "Ask Sparky how to make it even better 🚀",
+  ],
+};
 
 // ─── Root component ───────────────────────────────────────────────────────────
 
@@ -115,6 +168,9 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
   const [helpSent, setHelpSent] = useState(false);
+  const [currentPhase, setCurrentPhase] = useState<Phase>("BRAINSTORM");
+  const [generatingImage, setGeneratingImage] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [latestBroadcast, setLatestBroadcast] = useState<{
     id: string;
     note: string;
@@ -126,27 +182,18 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
   const joinedAt = useRef(new Date().toISOString());
   const lastNoteIdRef = useRef<string | null>(null);
 
-  const messageCount = messages.filter((msg, i) => {
-    if (msg.from !== "user") return false;
-    const sparkyReply = messages[i + 1];
-    // Only count if Sparky has replied and the reply was not an off-topic refusal
-    return (
-      sparkyReply?.from === "sparky" &&
-      !sparkyReply.text.startsWith("I'm not allowed to answer that!")
-    );
-  }).length;
-  const starCount =
-    messageCount >= 12
-      ? 5
-      : messageCount >= 8
-        ? 4
-        : messageCount >= 5
-          ? 3
-          : messageCount >= 3
-            ? 2
-            : messageCount >= 1
-              ? 1
-              : 0;
+  const userMessageCount = messages.filter((m) => m.from === "user").length;
+
+  useEffect(() => {
+    if (userMessageCount >= 11) setCurrentPhase("TEST");
+    else if (userMessageCount >= 6) setCurrentPhase("MAKE");
+    else if (userMessageCount >= 3) setCurrentPhase("DESIGN");
+    else setCurrentPhase("BRAINSTORM");
+  }, [userMessageCount]);
+
+  useEffect(() => {
+    setShowSuggestions(false);
+  }, [currentPhase]);
 
   useEffect(() => {
     setParticipantId(localStorage.getItem("mm_participant_id"));
@@ -245,6 +292,74 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
 
     setInput("");
     setMessages((prev) => [...prev, { from: "user", text: trimmed }]);
+
+    const IMAGE_TRIGGERS = [
+      "draw it",
+      "draw that",
+      "show me what it looks like",
+      "generate image",
+      "create a picture",
+      "visualize it",
+    ];
+    const lower = trimmed.toLowerCase();
+    const isImageRequest = IMAGE_TRIGGERS.some((t) => lower.includes(t));
+
+    if (isImageRequest) {
+      setIsTyping(true);
+      setGeneratingImage(true);
+      setMessages((prev) => [
+        ...prev,
+        {
+          from: "sparky",
+          text: "Let me draw that for you! 🎨 Give me a moment...",
+        },
+      ]);
+      try {
+        const res = await fetch("/api/generate-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: trimmed,
+            activityTitle: activity?.title ?? "maker activity",
+          }),
+        });
+        const data = await res.json();
+        if (data.imageUrl) {
+          setMessages((prev) => [
+            ...prev,
+            { from: "sparky", text: data.imageUrl, type: "image" as const },
+          ]);
+          setMessages((prev) => [
+            ...prev,
+            {
+              from: "sparky",
+              text: `Here is what your ${activity?.title ?? "project"} could look like! 🎨 Does this match what you imagined? You can use this as inspiration for your design!`,
+            },
+          ]);
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              from: "sparky",
+              text: "Hmm, I had trouble drawing that. Let me know what you want to make and I can describe it instead! 🤔",
+            },
+          ]);
+        }
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          {
+            from: "sparky",
+            text: "Oops! I couldn't generate an image right now. Try again in a moment! 🔧",
+          },
+        ]);
+      } finally {
+        setIsTyping(false);
+        setGeneratingImage(false);
+      }
+      return;
+    }
+
     setIsTyping(true);
 
     try {
@@ -258,6 +373,7 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
           participantId: participantDbId ?? undefined,
           librarianSessionId: librarianSessionId ?? undefined,
           activityId: activityId ?? undefined,
+          currentPhase,
           history: [],
         }),
       });
@@ -276,7 +392,6 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
       setIsTyping(false);
     }
 
-    // Read the latest messages snapshot after state settles and fetch suggestions
     setMessages((current) => {
       fetchSuggestions(current);
       return current;
@@ -333,100 +448,158 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
           </div>
         )}
 
-        {/* Progress tracker */}
+        {/* Phase tracker */}
         <div className="border-t border-gray-100 mx-4" />
-        <div className="px-4 py-4 flex flex-col gap-2">
+        <div className="px-4 py-4 flex flex-col gap-3">
           <span className="text-xs font-bold uppercase tracking-widest text-violet-400">
-            Your Progress
+            Your Journey
           </span>
-          <div className="flex gap-1 text-xl">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span key={n}>{n <= starCount ? "⭐" : "☆"}</span>
-            ))}
+          <div className="flex flex-col">
+            {PHASES.map((phase, index) => {
+              const phaseIndex = PHASES.findIndex(
+                (p) => p.id === currentPhase,
+              );
+              const isCompleted = index < phaseIndex;
+              const isCurrent = index === phaseIndex;
+              const isFuture = index > phaseIndex;
+              const colorClasses: Record<
+                string,
+                { bg: string; ring: string; text: string }
+              > = {
+                violet: {
+                  bg: "bg-violet-500",
+                  ring: "ring-violet-400",
+                  text: "text-violet-600",
+                },
+                blue: {
+                  bg: "bg-blue-500",
+                  ring: "ring-blue-400",
+                  text: "text-blue-600",
+                },
+                orange: {
+                  bg: "bg-orange-500",
+                  ring: "ring-orange-400",
+                  text: "text-orange-600",
+                },
+                green: {
+                  bg: "bg-green-500",
+                  ring: "ring-green-400",
+                  text: "text-green-600",
+                },
+              };
+              const c = colorClasses[phase.color];
+              return (
+                <div key={phase.id} className="flex items-start gap-3">
+                  <div className="flex flex-col items-center">
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center text-lg border-2 transition-all ${
+                        isCompleted
+                          ? "bg-green-100 border-green-400"
+                          : isCurrent
+                            ? `${c.bg} border-transparent ring-2 ring-offset-2 ${c.ring} animate-pulse`
+                            : "bg-gray-100 border-gray-200"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        "✅"
+                      ) : (
+                        <span className={isFuture ? "opacity-40" : ""}>
+                          {phase.emoji}
+                        </span>
+                      )}
+                    </div>
+                    {index < PHASES.length - 1 && (
+                      <div
+                        className={`w-0.5 h-5 ${isCompleted ? "bg-green-300" : "bg-gray-200"}`}
+                      />
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-0.5 pb-4">
+                    <span
+                      className={`text-sm font-bold ${
+                        isFuture
+                          ? "text-gray-400"
+                          : isCompleted
+                            ? "text-green-700"
+                            : c.text
+                      }`}
+                    >
+                      {phase.name}
+                    </span>
+                    <span className="text-xs text-gray-400 leading-snug">
+                      {phase.description}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <span className="text-xs text-gray-400">
-            {starCount} of 5 stars earned
-          </span>
-          <p className="text-sm text-gray-500">{STAR_MESSAGES[starCount]}</p>
         </div>
 
-        {/* Steps section — only if activity loaded */}
-        {activity && (
-          <>
-            <div className="border-t border-gray-100 mx-4" />
-            <div className="px-4 py-4 flex flex-col gap-2">
-              <span className="text-xs font-bold uppercase tracking-widest text-violet-400">
-                Getting Started
-              </span>
-              <ul className="flex flex-col gap-2.5">
-                {(
-                  [
-                    {
-                      label: "Tell Sparky what you want to make",
-                      threshold: 1,
-                    },
-                    { label: "Ask Sparky for a materials list", threshold: 3 },
-                    {
-                      label: "Start building and ask for help!",
-                      threshold: 5,
-                    },
-                  ] as const
-                ).map((step, i) => {
-                  const done = messageCount >= step.threshold;
-                  return (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="shrink-0 text-base">
-                        {done ? "✅" : "⬜"}
-                      </span>
-                      <span
-                        className={`text-sm leading-relaxed ${done ? "text-gray-400 line-through" : "text-gray-800"}`}
-                      >
-                        {i + 1}. {step.label}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </>
-        )}
 
         {/* Suggested prompts */}
         <div className="border-t border-gray-100 mx-4" />
-        <div className="px-4 py-4 flex flex-col gap-2">
-          <span className="text-xs font-bold uppercase tracking-widest text-violet-400">
-            Try asking:
-          </span>
-          <div className="flex flex-col gap-2">
-            {isFetchingSuggestions
-              ? [1, 2, 3, 4].map((n) => (
-                  <div
-                    key={n}
-                    className="h-9 rounded-full bg-gray-100 animate-pulse"
-                  />
-                ))
-              : (suggestions.length > 0
-                  ? suggestions
-                  : activity
-                    ? [
-                        `What materials do I need for ${activity.title}? 🛠️`,
-                        `How do I start the ${activity.title}? 🚀`,
-                        `What is the hardest part of ${activity.title}? 🤔`,
-                        `Give me a fun fact about ${activity.title}! 🧠`,
-                      ]
-                    : FREE_EXPLORE_PROMPTS
-                ).map((prompt) => (
-                  <button
-                    key={prompt}
-                    onClick={() => {
-                      void sendMessage(prompt);
-                    }}
-                    className="bg-violet-50 border border-violet-200 text-violet-700 rounded-full px-3 py-2 text-sm hover:bg-violet-100 cursor-pointer text-left transition-colors"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-          </div>
+        <div className="px-4 py-3 flex flex-col gap-2">
+          <button
+            onClick={() => setShowSuggestions((s) => !s)}
+            className="w-full border border-violet-200 text-violet-600 bg-violet-50 hover:bg-violet-100 rounded-xl py-2 px-3 text-sm font-medium cursor-pointer flex items-center justify-between transition-colors"
+          >
+            <span>{showSuggestions ? "💭 Hide ideas" : "💭 Feeling stuck? Get ideas"}</span>
+            <span className="text-xs">{showSuggestions ? "▲" : "▼"}</span>
+          </button>
+          {showSuggestions && (
+            <div className="flex flex-col gap-1.5">
+              {isFetchingSuggestions
+                ? [1, 2, 3, 4].map((n) => (
+                    <div
+                      key={n}
+                      className="h-9 rounded-lg bg-gray-100 animate-pulse"
+                    />
+                  ))
+                : (suggestions.length > 0
+                    ? suggestions
+                    : activity
+                      ? ({
+                          BRAINSTORM: [
+                            `Give me wild ideas for ${activity.title}! 💡`,
+                            "What can I make with paper and tape? 🌈",
+                            "What would be the coolest version? ⭐",
+                            "Help me pick the best idea! 🎯",
+                          ],
+                          DESIGN: [
+                            `Draw what my ${activity.title} could look like! 🎨`,
+                            "What materials do I need? 📋",
+                            "Help me plan my design ✏️",
+                            "How should I build this? 🏗️",
+                          ],
+                          MAKE: [
+                            "I am stuck, can you help? 🤔",
+                            "What should I do next? 👣",
+                            "How do I make it stronger? 💪",
+                            "Give me a building tip! 🔨",
+                          ],
+                          TEST: [
+                            "It is not working, help me fix it! 🔧",
+                            "How can I make it better? 🚀",
+                            "What did I do well? ⭐",
+                            "What should I try differently? 🔄",
+                          ],
+                        } as Record<Phase, string[]>)[currentPhase]
+                      : FREE_EXPLORE_PROMPTS
+                  ).map((prompt) => (
+                    <button
+                      key={prompt}
+                      onClick={() => {
+                        setShowSuggestions(false);
+                        void sendMessage(prompt);
+                      }}
+                      className="w-full bg-white border border-violet-100 text-violet-700 hover:bg-violet-50 rounded-lg px-3 py-2 text-sm cursor-pointer text-left transition-colors"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+            </div>
+          )}
         </div>
 
         {/* Participant ID + Help + Exit */}
@@ -532,45 +705,74 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
                 >
                   {msg.from === "user" ? "You" : "Sparky"}
                 </span>
-                <div
-                  className={`px-4 py-3 text-base leading-relaxed ${
-                    msg.from === "user"
-                      ? "bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-2xl rounded-br-sm"
-                      : "bg-white shadow-sm rounded-2xl rounded-bl-sm border border-violet-100 text-gray-800"
-                  }`}
-                >
-                  {msg.from === "user" ? (
-                    msg.text
-                  ) : (
-                    <ReactMarkdown
-                      components={{
-                        p: ({ children }) => (
-                          <p className="mb-1.5 last:mb-0">{children}</p>
-                        ),
-                        strong: ({ children }) => (
-                          <strong className="font-semibold text-violet-700">
-                            {children}
-                          </strong>
-                        ),
-                        ul: ({ children }) => (
-                          <ul className="list-disc pl-4 mb-1.5 space-y-0.5">
-                            {children}
-                          </ul>
-                        ),
-                        ol: ({ children }) => (
-                          <ol className="list-decimal pl-4 mb-1.5 space-y-0.5">
-                            {children}
-                          </ol>
-                        ),
-                        li: ({ children }) => (
-                          <li className="leading-snug">{children}</li>
-                        ),
+                {msg.type === "image" ? (
+                  <div className="bg-white shadow-sm rounded-2xl rounded-bl-sm border border-violet-100 p-3 flex flex-col gap-2">
+                    <img
+                      src={msg.text}
+                      alt="Generated design"
+                      className="rounded-xl max-w-full shadow-md mt-2 mb-2"
+                    />
+                    <button
+                      onClick={async () => {
+                        try {
+                          const response = await fetch(msg.text);
+                          const blob = await response.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = "sparky-design.png";
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        } catch {
+                          window.open(msg.text, "_blank");
+                        }
                       }}
+                      className="text-center text-sm text-violet-600 hover:text-violet-800 font-semibold bg-violet-50 hover:bg-violet-100 rounded-xl px-3 py-2 transition-colors"
                     >
-                      {msg.text}
-                    </ReactMarkdown>
-                  )}
-                </div>
+                      ⬇️ Save this image
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className={`px-4 py-3 text-base leading-relaxed ${
+                      msg.from === "user"
+                        ? "bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-2xl rounded-br-sm"
+                        : "bg-white shadow-sm rounded-2xl rounded-bl-sm border border-violet-100 text-gray-800"
+                    }`}
+                  >
+                    {msg.from === "user" ? (
+                      msg.text
+                    ) : (
+                      <ReactMarkdown
+                        components={{
+                          p: ({ children }) => (
+                            <p className="mb-1.5 last:mb-0">{children}</p>
+                          ),
+                          strong: ({ children }) => (
+                            <strong className="font-semibold text-violet-700">
+                              {children}
+                            </strong>
+                          ),
+                          ul: ({ children }) => (
+                            <ul className="list-disc pl-4 mb-1.5 space-y-0.5">
+                              {children}
+                            </ul>
+                          ),
+                          ol: ({ children }) => (
+                            <ol className="list-decimal pl-4 mb-1.5 space-y-0.5">
+                              {children}
+                            </ol>
+                          ),
+                          li: ({ children }) => (
+                            <li className="leading-snug">{children}</li>
+                          ),
+                        }}
+                      >
+                        {msg.text}
+                      </ReactMarkdown>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -646,7 +848,7 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
 
           <button
             onClick={() => sendMessage(input)}
-            disabled={isTyping || !input.trim()}
+            disabled={isTyping || generatingImage || !input.trim()}
             className="shrink-0 px-5 py-3 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-xl font-bold hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
           >
             Send ✨
