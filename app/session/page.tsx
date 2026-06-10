@@ -315,11 +315,21 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
         },
       ]);
       try {
+        const userMessages = messages
+          .filter((m) => m.from === "user")
+          .slice(-5)
+          .map((m) => m.text)
+          .join(". ");
+
+        const imagePrompt = activity?.title
+          ? `${userMessages} for a ${activity.title} activity`
+          : userMessages;
+
         const res = await fetch("/api/generate-image", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            prompt: trimmed,
+            prompt: imagePrompt,
             activityTitle: activity?.title ?? "maker activity",
           }),
         });
