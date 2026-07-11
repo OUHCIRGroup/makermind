@@ -162,30 +162,33 @@ This will take about 30 seconds.
 
 ### 3.3 Create the Environment File
 
-In the `makermind` folder, create a new file called `.env.local`:
+Run this command in your terminal. Replace the values with your actual keys before pressing Enter:
 
 ```bash
-touch .env.local
-```
-
-Open `.env.local` in any text editor and add these two lines:
-
-```
+cat > .env.local << 'EOF'
 OPENAI_API_KEY=your-openai-api-key-here
 DATABASE_URL=your-neon-connection-string-here
+EOF
 ```
 
-Replace the values with:
+For example:
 
-- Your OpenAI API key from Step 2
-- Your Neon connection string from Step 1
-
-Example of what it should look like:
-
-```
+```bash
+cat > .env.local << 'EOF'
 OPENAI_API_KEY=sk-proj-abc123...
 DATABASE_URL=postgresql://user:pass@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require
+EOF
 ```
+
+Verify it was created correctly:
+
+```bash
+cat .env.local
+```
+
+You should see both lines printed in the terminal. If anything looks wrong, just run the `cat > .env.local` command again with the correct values.
+
+> **Important:** The `.env.local` file is already in `.gitignore` so your keys will never be accidentally pushed to GitHub.
 
 ### 3.4 Set Up the Database Tables
 
