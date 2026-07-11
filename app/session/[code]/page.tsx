@@ -121,6 +121,7 @@ export default function SessionMonitorPage({
   const [sendError, setSendError] = useState("");
   const [closing, setClosing] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const sessionIdRef = useRef<string | null>(null);
 
   // Resolve params
@@ -237,6 +238,26 @@ export default function SessionMonitorPage({
     } catch {}
   }
 
+  async function handleExportCSV() {
+    if (!code) return;
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/export/session/${code}`);
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `session-${code}-data.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert("Export failed. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleCloseSession() {
     if (!sessionIdRef.current) return;
     setClosing(true);
@@ -338,6 +359,23 @@ export default function SessionMonitorPage({
               {session.status}
             </span>
           </div>
+
+          {session.participants.length > 0 && (
+            <button
+              onClick={handleExportCSV}
+              disabled={exporting}
+              className="shrink-0 bg-green-500 hover:bg-green-600 text-white rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-50 transition-colors flex items-center gap-2"
+            >
+              {exporting ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Exporting…
+                </>
+              ) : (
+                "Export Data"
+              )}
+            </button>
+          )}
 
           {session.status === "ACTIVE" && (
             <button

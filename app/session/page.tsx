@@ -6,7 +6,11 @@ import ReactMarkdown from "react-markdown";
 import Image from "next/image";
 
 type Role = "CHILD" | "CAREGIVER" | "LIBRARIAN";
-type Message = { from: "user" | "sparky"; text: string; type?: "text" | "image" };
+type Message = {
+  from: "user" | "sparky";
+  text: string;
+  type?: "text" | "image";
+};
 
 const INITIAL_MESSAGE: Message = {
   from: "sparky",
@@ -466,9 +470,7 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
           </span>
           <div className="flex flex-col">
             {PHASES.map((phase, index) => {
-              const phaseIndex = PHASES.findIndex(
-                (p) => p.id === currentPhase,
-              );
+              const phaseIndex = PHASES.findIndex((p) => p.id === currentPhase);
               const isCompleted = index < phaseIndex;
               const isCurrent = index === phaseIndex;
               const isFuture = index > phaseIndex;
@@ -546,7 +548,6 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
           </div>
         </div>
 
-
         {/* Suggested prompts */}
         <div className="border-t border-gray-100 mx-4" />
         <div className="px-4 py-3 flex flex-col gap-2">
@@ -554,7 +555,11 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
             onClick={() => setShowSuggestions((s) => !s)}
             className="w-full border border-violet-200 text-violet-600 bg-violet-50 hover:bg-violet-100 rounded-xl py-2 px-3 text-sm font-medium cursor-pointer flex items-center justify-between transition-colors"
           >
-            <span>{showSuggestions ? "💭 Hide ideas" : "💭 Feeling stuck? Get ideas"}</span>
+            <span>
+              {showSuggestions
+                ? "💭 Hide ideas"
+                : "💭 Feeling stuck? Get ideas"}
+            </span>
             <span className="text-xs">{showSuggestions ? "▲" : "▼"}</span>
           </button>
           {showSuggestions && (
@@ -569,32 +574,34 @@ function ChildView({ sessionId }: { sessionId: string | null }) {
                 : (suggestions.length > 0
                     ? suggestions
                     : activity
-                      ? ({
-                          BRAINSTORM: [
-                            `Give me wild ideas for ${activity.title}! 💡`,
-                            "What can I make with paper and tape? 🌈",
-                            "What would be the coolest version? ⭐",
-                            "Help me pick the best idea! 🎯",
-                          ],
-                          DESIGN: [
-                            `Draw what my ${activity.title} could look like! 🎨`,
-                            "What materials do I need? 📋",
-                            "Help me plan my design ✏️",
-                            "How should I build this? 🏗️",
-                          ],
-                          MAKE: [
-                            "I am stuck, can you help? 🤔",
-                            "What should I do next? 👣",
-                            "How do I make it stronger? 💪",
-                            "Give me a building tip! 🔨",
-                          ],
-                          TEST: [
-                            "It is not working, help me fix it! 🔧",
-                            "How can I make it better? 🚀",
-                            "What did I do well? ⭐",
-                            "What should I try differently? 🔄",
-                          ],
-                        } as Record<Phase, string[]>)[currentPhase]
+                      ? (
+                          {
+                            BRAINSTORM: [
+                              `Give me wild ideas for ${activity.title}! 💡`,
+                              "What can I make with paper and tape? 🌈",
+                              "What would be the coolest version? ⭐",
+                              "Help me pick the best idea! 🎯",
+                            ],
+                            DESIGN: [
+                              `Draw what my ${activity.title} could look like! 🎨`,
+                              "What materials do I need? 📋",
+                              "Help me plan my design ✏️",
+                              "How should I build this? 🏗️",
+                            ],
+                            MAKE: [
+                              "I am stuck, can you help? 🤔",
+                              "What should I do next? 👣",
+                              "How do I make it stronger? 💪",
+                              "Give me a building tip! 🔨",
+                            ],
+                            TEST: [
+                              "It is not working, help me fix it! 🔧",
+                              "How can I make it better? 🚀",
+                              "What did I do well? ⭐",
+                              "What should I try differently? 🔄",
+                            ],
+                          } as Record<Phase, string[]>
+                        )[currentPhase]
                       : FREE_EXPLORE_PROMPTS
                   ).map((prompt) => (
                     <button
@@ -974,6 +981,9 @@ function LibrarianView({ sessionStart }: { sessionStart: Date }) {
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(
     null,
   );
+  const [exportingSessionId, setExportingSessionId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     try {
@@ -1137,6 +1147,26 @@ function LibrarianView({ sessionStart }: { sessionStart: Date }) {
       alert("Could not connect. Please try again.");
     } finally {
       setDeletingSessionId(null);
+    }
+  }
+
+  async function handleExportSession(e: React.MouseEvent, code: string) {
+    e.stopPropagation();
+    setExportingSessionId(code);
+    try {
+      const res = await fetch(`/api/export/session/${code}`);
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `session-${code}-data.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert("Export failed. Please try again.");
+    } finally {
+      setExportingSessionId(null);
     }
   }
 
@@ -1354,6 +1384,16 @@ function LibrarianView({ sessionStart }: { sessionStart: Date }) {
                         })}
                       </span>
                     </div>
+                    {s.status === "CLOSED" && (
+                      <button
+                        onClick={(e) => handleExportSession(e, s.code)}
+                        disabled={exportingSessionId === s.code}
+                        className="border border-green-400 text-green-600 hover:bg-green-50 rounded px-2 py-1 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        aria-label={`Export session ${s.code} data`}
+                      >
+                        {exportingSessionId === s.code ? "…" : "Export Data"}
+                      </button>
+                    )}
                     {s.status === "CLOSED" && (
                       <button
                         onClick={(e) => {

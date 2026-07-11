@@ -74,8 +74,8 @@ export async function POST(request: Request) {
         }
         systemPrompt += `\n\nACTIVITY FOCUS RULE: You may ONLY answer questions that are directly related to "${activity.title}". If the child asks about anything outside of this activity, respond with exactly: "I'm not allowed to answer that! Let's stay focused on ${activity.title}. [add one short question to bring them back to the activity] 🎯"`
       }
-    } catch {
-      // DB read failure — use base prompt
+    } catch (err) {
+      console.error('[chat] DB activity fetch failed:', err)
     }
   }
 
@@ -92,7 +92,8 @@ export async function POST(request: Request) {
       messages,
     })
     reply = completion.choices[0]?.message?.content ?? 'Sorry, I could not generate a response.'
-  } catch {
+  } catch (err) {
+    console.error('[chat] OpenAI call failed:', err)
     return Response.json({ error: 'AI service unavailable' }, { status: 500 })
   }
 
@@ -105,8 +106,8 @@ export async function POST(request: Request) {
           { sessionId, role: 'assistant', content: reply, participantId: participantId ?? null },
         ],
       })
-    } catch {
-      // DB write failure should not break the chat response
+    } catch (err) {
+      console.error('[chat] DB message write failed:', err)
     }
   }
 
